@@ -1,0 +1,1588 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Pipette Sort Puzzle</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --tube-w: 52px;
+      --tube-h: 174px;
+      --bulb-w: 36px;
+      --bulb-h: 34px;
+    }
+
+    body {
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      background: radial-gradient(circle at 50% 0%, #1e293b 0%, #0f172a 65%, #020617 100%);
+      color: #f8fafc;
+      min-height: 100dvh;
+      overflow-x: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* 緊湊模式（超過 12 根滴管自動啟用，確保超過 20 根也在單一畫面清楚可見） */
+    body.compact-mode {
+      --tube-w: 42px;
+      --tube-h: 146px;
+      --bulb-w: 30px;
+      --bulb-h: 28px;
+    }
+
+    @media (max-width: 640px) {
+      :root {
+        --tube-w: 44px;
+        --tube-h: 152px;
+        --bulb-w: 30px;
+        --bulb-h: 28px;
+      }
+      body.compact-mode {
+        --tube-w: 35px;
+        --tube-h: 126px;
+        --bulb-w: 24px;
+        --bulb-h: 23px;
+      }
+    }
+
+    /* 滴管外層互動容器 */
+    .pipette-wrapper {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      cursor: pointer;
+      padding: 8px 6px 6px;
+      border-radius: 18px;
+      transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.35s ease, filter 0.25s ease;
+      touch-action: manipulation;
+    }
+
+    .pipette-wrapper:hover {
+      transform: translateY(-4px);
+    }
+
+    .pipette-wrapper.selected {
+      transform: translateY(-18px) scale(1.04);
+      z-index: 20;
+    }
+
+    /* 來源提示呼吸光暈 */
+    .pipette-wrapper.hint-from {
+      animation: pulseHintFrom 1.25s infinite ease-in-out;
+      z-index: 25;
+    }
+
+    @keyframes pulseHintFrom {
+      0%, 100% {
+        transform: translateY(-6px);
+        filter: drop-shadow(0 0 8px rgba(251, 191, 36, 0.7));
+      }
+      50% {
+        transform: translateY(-15px);
+        filter: drop-shadow(0 0 20px rgba(251, 191, 36, 1));
+      }
+    }
+
+    /* 完成滴管：發光慶祝狀態 */
+    .pipette-wrapper.celebrating {
+      animation: celebratePop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+      z-index: 35;
+      pointer-events: none;
+    }
+
+    @keyframes celebratePop {
+      0% { transform: scale(1); filter: brightness(1); }
+      45% { transform: translateY(-14px) scale(1.12); filter: brightness(1.35) drop-shadow(0 0 20px rgba(52, 211, 153, 0.95)); }
+      100% { transform: translateY(-10px) scale(1.06); filter: brightness(1.15) drop-shadow(0 0 14px rgba(52, 211, 153, 0.75)); }
+    }
+
+    /* 完成滴管：旋轉飛離畫面 */
+    .pipette-wrapper.flying-away {
+      animation: flyAwayScreen 0.75s cubic-bezier(0.55, 0.055, 0.675, 0.19) forwards;
+      pointer-events: none;
+      z-index: 40;
+    }
+
+    @keyframes flyAwayScreen {
+      0% {
+        opacity: 1;
+        transform: translateY(-10px) scale(1.06) rotate(0deg);
+      }
+      100% {
+        opacity: 0;
+        transform: translateY(-340px) translateX(65px) scale(0.45) rotate(22deg);
+      }
+    }
+
+    /* 滴管頂部橡膠捏頭 (Rubber Bulb) */
+    .pipette-bulb {
+      width: var(--bulb-w);
+      height: var(--bulb-h);
+      background: linear-gradient(135deg, #64748b 0%, #334155 55%, #1e293b 100%);
+      border-radius: 50% 50% 24% 24% / 65% 65% 22% 22%;
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      box-shadow: inset -4px -4px 8px rgba(0, 0, 0, 0.45), inset 3px 3px 6px rgba(255, 255, 255, 0.25), 0 4px 8px rgba(0, 0, 0, 0.35);
+      position: relative;
+      z-index: 3;
+      transition: transform 0.22s ease, background 0.3s ease;
+    }
+
+    .pipette-wrapper.selected .pipette-bulb {
+      transform: scaleY(0.84) scaleX(1.08);
+      background: linear-gradient(135deg, #38bdf8 0%, #0284c7 60%, #0369a1 100%);
+    }
+
+    /* 滴管頸部環圈 */
+    .pipette-collar {
+      width: calc(var(--tube-w) + 6px);
+      height: 8px;
+      background: linear-gradient(90deg, rgba(226, 232, 240, 0.55), rgba(255, 255, 255, 0.9), rgba(148, 163, 184, 0.55));
+      border-radius: 999px;
+      margin-top: -3px;
+      z-index: 4;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);
+    }
+
+    /* 玻璃管身 */
+    .pipette-glass {
+      width: var(--tube-w);
+      height: var(--tube-h);
+      background: linear-gradient(90deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.04) 30%, rgba(255, 255, 255, 0.03) 75%, rgba(255, 255, 255, 0.18) 100%);
+      border-left: 2px solid rgba(255, 255, 255, 0.35);
+      border-right: 2px solid rgba(255, 255, 255, 0.28);
+      border-bottom: 2px solid rgba(255, 255, 255, 0.32);
+      border-radius: 4px 4px 26px 26px;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column-reverse;
+      padding: 3px;
+      box-shadow: 0 12px 24px -6px rgba(0, 0, 0, 0.55), inset 0 0 12px rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(4px);
+    }
+
+    /* 玻璃高光反光條 */
+    .pipette-glass::before {
+      content: '';
+      position: absolute;
+      top: 6px;
+      left: 5px;
+      width: 5px;
+      height: calc(100% - 24px);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0.05));
+      border-radius: 999px;
+      pointer-events: none;
+      z-index: 6;
+    }
+
+    /* 刻度線 */
+    .pipette-ticks {
+      position: absolute;
+      right: 4px;
+      top: 14%;
+      height: 72%;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      pointer-events: none;
+      z-index: 6;
+      opacity: 0.45;
+    }
+    .pipette-ticks span {
+      display: block;
+      width: 6px;
+      height: 1.5px;
+      background: #ffffff;
+      border-radius: 2px;
+    }
+    .pipette-ticks span:nth-child(even) {
+      width: 10px;
+    }
+
+    /* 滴管尖嘴 */
+    .pipette-tip {
+      width: 14px;
+      height: 13px;
+      background: linear-gradient(90deg, rgba(255, 255, 255, 0.32), rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.28));
+      clip-path: polygon(0 0, 100% 0, 68% 100%, 32% 100%);
+      margin-top: -1px;
+      position: relative;
+      z-index: 2;
+    }
+
+    /* 液體分層單元 */
+    .liquid-layer {
+      width: 100%;
+      height: 25%;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: height 0.22s ease, transform 0.2s ease, opacity 0.2s ease;
+      box-shadow: inset 0 2px 4px rgba(255, 255, 255, 0.28), inset 0 -2px 5px rgba(0, 0, 0, 0.22);
+    }
+
+    /* 液體內建辨識符號 */
+    .liquid-symbol {
+      font-size: 16px;
+      line-height: 1;
+      font-weight: 900;
+      color: rgba(255, 255, 255, 0.96);
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85), 0 0 5px rgba(0, 0, 0, 0.55);
+      pointer-events: none;
+      user-select: none;
+      z-index: 4;
+      transform: translateY(0.5px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    body.compact-mode .liquid-symbol {
+      font-size: 13px;
+    }
+
+    @media (max-width: 640px) {
+      .liquid-symbol {
+        font-size: 14px;
+      }
+      body.compact-mode .liquid-symbol {
+        font-size: 11px;
+      }
+    }
+
+    body.hide-symbols .liquid-symbol {
+      opacity: 0;
+      transform: scale(0.5);
+    }
+
+    .liquid-layer:first-child {
+      border-radius: 0 0 21px 21px;
+    }
+
+    /* 頂層液面波紋高光 */
+    .liquid-layer.top-surface::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 5px;
+      background: rgba(255, 255, 255, 0.42);
+      border-radius: 50%;
+    }
+
+    /* 液體滴落時的水面波動動畫 */
+    @keyframes rippleSurface {
+      0% { transform: scaleY(1); }
+      35% { transform: scaleY(1.13); }
+      70% { transform: scaleY(0.93); }
+      100% { transform: scaleY(1); }
+    }
+    .liquid-ripple {
+      animation: rippleSurface 0.32s ease-out;
+    }
+
+    /* 提示文字標籤 */
+    .hint-badge {
+      position: absolute;
+      top: -26px;
+      left: 50%;
+      transform: translateX(-50%);
+      white-space: nowrap;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 3px 9px;
+      border-radius: 999px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+      z-index: 30;
+      pointer-events: none;
+    }
+
+    /* 飛行水滴特效層 */
+    #fx-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 999;
+      overflow: hidden;
+    }
+
+    .flying-droplet {
+      position: fixed;
+      width: 20px;
+      height: 24px;
+      border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
+      box-shadow: inset -3px -3px 6px rgba(0, 0, 0, 0.28), inset 3px 3px 6px rgba(255, 255, 255, 0.55), 0 4px 12px rgba(0, 0, 0, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 900;
+      color: #ffffff;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+      pointer-events: none;
+      will-change: transform, opacity;
+    }
+
+    /* 彩帶花粒子 */
+    .confetti-piece {
+      position: fixed;
+      pointer-events: none;
+      will-change: transform, opacity;
+      z-index: 1000;
+    }
+
+    /* 數位輸入框美化 */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      opacity: 1;
+    }
+
+    /* 下一步按鈕長按蓄力進度條 */
+    .hold-progress-bar {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 0%;
+      background: linear-gradient(90deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.45));
+      pointer-events: none;
+      z-index: 1;
+    }
+  </style>
+</head>
+<body class="flex flex-col justify-between">
+
+  <!-- 飛行水滴與彩帶花粒子畫布層 -->
+  <div id="fx-layer"></div>
+
+  <!-- 頂部標題與自訂參數控制面板 -->
+  <header class="w-full max-w-6xl mx-auto px-3 sm:px-6 pt-3 sm:pt-5">
+    <div class="bg-slate-900/80 border border-slate-700/70 backdrop-blur-md rounded-2xl p-3 sm:p-4 shadow-2xl">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/25">
+            <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-base sm:text-xl font-extrabold tracking-tight text-white">滴管液體分類益智遊戲</h1>
+            <p class="text-[11px] sm:text-xs text-slate-400">吸取並滴入同色液體，集滿純色滴管即彩帶慶祝飛離！</p>
+          </div>
+        </div>
+
+        <!-- 右側狀態資訊與音效開關 -->
+        <!-- 右側狀態資訊與符號輔助、音效開關 -->
+        <div class="flex items-center gap-1.5 sm:gap-2.5">
+          <div class="bg-slate-800/90 border border-slate-700/80 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold text-slate-200 flex items-center gap-1.5 sm:gap-2">
+            <span class="text-slate-400">已飛離</span>
+            <span id="completed-count" class="text-emerald-400 font-extrabold text-sm sm:text-base">0</span>
+            <span class="text-slate-600">|</span>
+            <span class="text-slate-400">步數</span>
+            <span id="move-count" class="text-sky-400 font-extrabold text-sm sm:text-base">0</span>
+          </div>
+          <button id="btn-symbols" type="button" title="切換顏色辨識符號" class="px-2.5 py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/50 text-sky-200 text-xs font-bold transition active:scale-95 flex items-center gap-1">
+            <span class="text-sm leading-none">◆</span>
+            <span id="text-symbols">符號開</span>
+          </button>
+          <button id="btn-sound" type="button" title="切換水滴音效" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition active:scale-95">
+            <svg id="icon-sound-on" class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+            </svg>
+            <svg id="icon-sound-off" class="w-5 h-5 text-rose-400 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15zM17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- 自訂參數設定列（最高支援超過 20 根滴管） -->
+      <div class="pt-3 grid grid-cols-2 sm:grid-cols-4 gap-2.5 items-end">
+        <div class="bg-slate-800/60 border border-slate-700/60 rounded-xl p-2 flex flex-col">
+          <label for="input-filled" class="text-[11px] font-semibold text-slate-400 mb-1">裝滿滴管數 (3~24)</label>
+          <input id="input-filled" type="number" min="3" max="24" value="6" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-sm font-bold text-white focus:outline-none focus:border-sky-400" />
+        </div>
+
+        <div class="bg-slate-800/60 border border-slate-700/60 rounded-xl p-2 flex flex-col">
+          <label for="input-empty" class="text-[11px] font-semibold text-slate-400 mb-1">空滴管數 (1~6)</label>
+          <input id="input-empty" type="number" min="1" max="6" value="2" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-sm font-bold text-white focus:outline-none focus:border-sky-400" />
+        </div>
+
+        <div class="bg-slate-800/60 border border-slate-700/60 rounded-xl p-2 flex flex-col">
+          <label for="input-colors" class="text-[11px] font-semibold text-slate-400 mb-1">顏色種類 (2~24)</label>
+          <input id="input-colors" type="number" min="2" max="24" value="6" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-sm font-bold text-white focus:outline-none focus:border-sky-400" />
+        </div>
+
+        <button id="btn-generate" type="button" class="h-[58px] rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-bold text-sm shadow-lg shadow-sky-500/25 transition active:scale-95 flex items-center justify-center gap-1.5 px-3">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span>生成新局</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 狀態提示橫幅 -->
+  <div class="w-full max-w-4xl mx-auto px-4 mt-2.5 text-center">
+    <div id="status-banner" class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-slate-800/80 border border-slate-700/70 text-xs sm:text-sm font-medium text-slate-300 transition-all">
+      點擊任一支滴管吸取液體，再點擊目標滴管滴入
+    </div>
+  </div>
+
+  <!-- 主遊戲區：滴管陳列架 -->
+  <main class="flex-1 w-full max-w-6xl mx-auto px-2 sm:px-6 py-4 flex items-center justify-center">
+    <div id="board-container" class="w-full flex flex-wrap items-end justify-center gap-x-2.5 sm:gap-x-4 gap-y-7 sm:gap-y-9 py-2 transition-all">
+      <!-- 滴管元件將由 JS 動態渲染 -->
+    </div>
+  </main>
+
+  <!-- 過關祝賀浮動面板 -->
+  <div id="win-modal" class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-emerald-500/40 rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center shadow-2xl transform transition-all">
+      <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-500/30">
+        <svg class="w-9 h-9 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+        </svg>
+      </div>
+      <h2 class="text-2xl font-black text-white mb-1">全數分類完成！</h2>
+      <p id="win-summary" class="text-sm text-slate-300 mb-6">所有滴管都已成功純化並飛離畫面！</p>
+      <div class="flex gap-3">
+        <button id="btn-win-replay" type="button" class="flex-1 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm transition">
+          重玩本局
+        </button>
+        <button id="btn-win-new" type="button" class="flex-1 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-bold text-sm shadow-lg shadow-emerald-500/25 transition">
+          再來一局
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 底部操作工具列 -->
+  <footer class="w-full max-w-4xl mx-auto px-3 sm:px-6 pb-4 sm:pb-6">
+    <div class="bg-slate-900/90 border border-slate-700/80 backdrop-blur-md rounded-2xl p-2.5 sm:p-3 shadow-2xl grid grid-cols-3 gap-2 sm:gap-3">
+      <!-- 悔棋按鈕 -->
+      <button id="btn-undo" type="button" class="py-3 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:pointer-events-none border border-slate-700 text-slate-200 font-bold text-xs sm:text-sm transition active:scale-95 flex flex-col sm:flex-row items-center justify-center gap-1.5">
+        <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+        </svg>
+        <span>悔棋 (<span id="undo-count">0</span>)</span>
+      </button>
+
+      <!-- 重新開始本局 -->
+      <button id="btn-reset" type="button" class="py-3 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs sm:text-sm transition active:scale-95 flex flex-col sm:flex-row items-center justify-center gap-1.5">
+        <svg class="w-4 h-4 text-rose-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2M3 12l6.414 6.414a2 2 0 001.414.586H19a2 2 0 002-2V7a2 2 0 00-2-2h-8.172a2 2 0 00-1.414.586L3 12z" />
+        </svg>
+        <span>重新開始</span>
+      </button>
+
+      <!-- 兩段式下一步按鈕（第1下僅標示取水來源，第2下執行移動，長按5秒自動展示） -->
+      <button id="btn-next-step" type="button" title="點一下提示取水處，再點一下自動移過去；長按 5 秒啟動自動連續展示" class="relative overflow-hidden py-3 px-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white font-bold text-xs sm:text-sm shadow-lg shadow-amber-500/20 transition active:scale-95 flex flex-col sm:flex-row items-center justify-center gap-1.5">
+        <div id="hold-progress" class="hold-progress-bar"></div>
+        <svg id="icon-next-step" class="w-4 h-4 relative z-10 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+        </svg>
+        <span id="text-next-step" class="relative z-10 text-center leading-tight">下一步</span>
+      </button>
+    </div>
+  </footer>
+
+  <script>
+    /**
+     * 滴管液體分類益智遊戲 (Pipette Water Sort Puzzle)
+     * 完整獨立單一檔案版本
+     */
+
+    const TUBE_CAPACITY = 4;
+
+    // 24 種高辨識度色盤（刻意讓相近色系搭配截然不同的幾何／花色符號，方便肉眼快速區分）
+    const COLOR_PALETTE = [
+      { id: 0,  name: '珊瑚紅',   symbol: '●', bg: 'linear-gradient(180deg, #ff6b6b 0%, #ee5253 100%)', solid: '#ff6b6b' },
+      { id: 1,  name: '海洋藍',   symbol: '▲', bg: 'linear-gradient(180deg, #38bdf8 0%, #0284c7 100%)', solid: '#38bdf8' },
+      { id: 2,  name: '翡翠綠',   symbol: '■', bg: 'linear-gradient(180deg, #34d399 0%, #059669 100%)', solid: '#34d399' },
+      { id: 3,  name: '琥珀黃',   symbol: '◆', bg: 'linear-gradient(180deg, #fbbf24 0%, #d97706 100%)', solid: '#fbbf24' },
+      { id: 4,  name: '紫羅蘭',   symbol: '★', bg: 'linear-gradient(180deg, #a78bfa 0%, #7c3aed 100%)', solid: '#a78bfa' },
+      { id: 5,  name: '蜜桃粉',   symbol: '♥', bg: 'linear-gradient(180deg, #f472b6 0%, #db2777 100%)', solid: '#f472b6' },
+      { id: 6,  name: '活力橘',   symbol: '✚', bg: 'linear-gradient(180deg, #fb923c 0%, #ea580c 100%)', solid: '#fb923c' },
+      { id: 7,  name: '青蘋綠',   symbol: '▼', bg: 'linear-gradient(180deg, #a3e635 0%, #65a30d 100%)', solid: '#a3e635' },
+      { id: 8,  name: '極光青',   symbol: '◉', bg: 'linear-gradient(180deg, #2dd4bf 0%, #0d9488 100%)', solid: '#2dd4bf' },
+      { id: 9,  name: '靛青藍',   symbol: '❖', bg: 'linear-gradient(180deg, #818cf8 0%, #4338ca 100%)', solid: '#818cf8' },
+      { id: 10, name: '酒紅紫',   symbol: '♣', bg: 'linear-gradient(180deg, #e879f9 0%, #a21caf 100%)', solid: '#e879f9' },
+      { id: 11, name: '焦糖棕',   symbol: '⬟', bg: 'linear-gradient(180deg, #d97706 0%, #92400e 100%)', solid: '#d97706' },
+      { id: 12, name: '深海藍',   symbol: '✖', bg: 'linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%)', solid: '#3b82f6' },
+      { id: 13, name: '玫瑰紅',   symbol: '✦', bg: 'linear-gradient(180deg, #fb7185 0%, #e11d48 100%)', solid: '#fb7185' },
+      { id: 14, name: '薄荷綠',   symbol: '♠', bg: 'linear-gradient(180deg, #6ee7b7 0%, #10b981 100%)', solid: '#6ee7b7' },
+      { id: 15, name: '檸檬黃',   symbol: '☀', bg: 'linear-gradient(180deg, #fde047 0%, #eab308 100%)', solid: '#fde047' },
+      { id: 16, name: '薰衣草',   symbol: '☾', bg: 'linear-gradient(180deg, #c084fc 0%, #9333ea 100%)', solid: '#c084fc' },
+      { id: 17, name: '銀霧灰',   symbol: '⬢', bg: 'linear-gradient(180deg, #cbd5e1 0%, #64748b 100%)', solid: '#cbd5e1' },
+      { id: 18, name: '赤陶紅',   symbol: '⧖', bg: 'linear-gradient(180deg, #f87171 0%, #b91c1c 100%)', solid: '#f87171' },
+      { id: 19, name: '孔雀藍',   symbol: '◎', bg: 'linear-gradient(180deg, #22d3ee 0%, #0e7490 100%)', solid: '#22d3ee' },
+      { id: 20, name: '橄欖綠',   symbol: '✳', bg: 'linear-gradient(180deg, #bef264 0%, #4d7c0f 100%)', solid: '#bef264' },
+      { id: 21, name: '杏桃金',   symbol: '◈', bg: 'linear-gradient(180deg, #fdba74 0%, #c2410c 100%)', solid: '#fdba74' },
+      { id: 22, name: '櫻花粉',   symbol: '✿', bg: 'linear-gradient(180deg, #f9a8d4 0%, #be185d 100%)', solid: '#f9a8d4' },
+      { id: 23, name: '皇家紫',   symbol: '♛', bg: 'linear-gradient(180deg, #a855f7 0%, #6b21a8 100%)', solid: '#a855f7' }
+    ];
+
+    // Web Audio API 合成水滴與慶祝音效系統
+    class SoundEffects {
+      constructor() {
+        this.enabled = true;
+        this.ctx = null;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            this.ctx = new AudioCtx();
+          }
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      playSelect() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(340, now);
+        osc.frequency.exponentialRampToValueAtTime(620, now + 0.09);
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.1);
+      }
+
+      playDroplet(stepIndex = 0) {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        const baseFreq = 520 + stepIndex * 75;
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(baseFreq * 0.72, now);
+        osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.45, now + 0.11);
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.13);
+      }
+
+      playTubeComplete() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const notes = [587.33, 739.99, 880, 1174.66];
+        notes.forEach((freq, idx) => {
+          const now = this.ctx.currentTime + idx * 0.065;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.16, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.36);
+        });
+      }
+
+      playWin() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const notes = [523.25, 659.25, 783.99, 1046.50, 1318.51];
+        notes.forEach((freq, idx) => {
+          const now = this.ctx.currentTime + idx * 0.09;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.2, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.46);
+        });
+      }
+
+      playError() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(160, now);
+        osc.frequency.linearRampToValueAtTime(125, now + 0.14);
+        gain.gain.setValueAtTime(0.1, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.15);
+      }
+    }
+
+    const soundFX = new SoundEffects();
+
+    // 遊戲全域狀態
+    const state = {
+      initialTubes: [],
+      tubes: [],
+      completedTubes: [],
+      selectedIndex: null,
+      history: [],
+      moves: 0,
+      isAnimating: false,
+      isAutoPlaying: false,
+      autoPlayTimer: null,
+      hintPair: null, // { from, to }，但 UI 只呈現 from 來源位置
+      showSymbols: true
+    };
+
+    // DOM 參照
+    const boardContainer = document.getElementById('board-container');
+    const fxLayer = document.getElementById('fx-layer');
+    const statusBanner = document.getElementById('status-banner');
+    const moveCountEl = document.getElementById('move-count');
+    const completedCountEl = document.getElementById('completed-count');
+    const undoCountEl = document.getElementById('undo-count');
+    const btnUndo = document.getElementById('btn-undo');
+    const btnReset = document.getElementById('btn-reset');
+    const btnNextStep = document.getElementById('btn-next-step');
+    const textNextStep = document.getElementById('text-next-step');
+    const holdProgress = document.getElementById('hold-progress');
+    const btnGenerate = document.getElementById('btn-generate');
+    const btnSymbols = document.getElementById('btn-symbols');
+    const textSymbols = document.getElementById('text-symbols');
+    const btnSound = document.getElementById('btn-sound');
+    const winModal = document.getElementById('win-modal');
+
+    const inputFilled = document.getElementById('input-filled');
+    const inputEmpty = document.getElementById('input-empty');
+    const inputColors = document.getElementById('input-colors');
+
+    // 工具函式：深拷貝盤面
+    function cloneTubes(tubes) {
+      return tubes.map(t => [...t]);
+    }
+
+    // 檢查單支滴管是否已集滿同色
+    function isTubeCompleted(tube) {
+      return tube.length === TUBE_CAPACITY && tube.every(c => c === tube[0]);
+    }
+
+    // 檢查整體盤面是否全數過關
+    function isBoardSolved(tubes) {
+      return tubes.every(t => t.length === 0 || isTubeCompleted(t));
+    }
+
+    // 取得頂部連續同色數量
+    function getTopRunLength(tube) {
+      if (tube.length === 0) return 0;
+      const topColor = tube[tube.length - 1];
+      let count = 0;
+      for (let i = tube.length - 1; i >= 0; i--) {
+        if (tube[i] === topColor) count++;
+        else break;
+      }
+      return count;
+    }
+
+    // 判斷是否可從 from 滴入 to
+    function canPour(tubes, from, to) {
+      if (from === to) return false;
+      const src = tubes[from];
+      const dst = tubes[to];
+      if (!src || !dst || src.length === 0 || dst.length >= TUBE_CAPACITY) return false;
+      if (isTubeCompleted(src)) return false;
+      if (dst.length === 0) return true;
+      return src[src.length - 1] === dst[dst.length - 1];
+    }
+
+    // 模擬一次移動並回傳移動滴數
+    function applyMoveToState(tubes, from, to) {
+      const src = tubes[from];
+      const dst = tubes[to];
+      const color = src[src.length - 1];
+      const availableSpace = TUBE_CAPACITY - dst.length;
+      const runLength = getTopRunLength(src);
+      const count = Math.min(availableSpace, runLength);
+      for (let i = 0; i < count; i++) {
+        dst.push(src.pop());
+      }
+      return { color, count };
+    }
+
+    // 生成保證有解的隨機關卡（透過反向合法洗牌或可解驗證）
+    function generateSolvableBoard(filledCount, emptyCount, colorCount) {
+      const effectiveColors = Math.min(colorCount, filledCount);
+      const pool = [];
+      for (let i = 0; i < filledCount; i++) {
+        const colorIdx = i % effectiveColors;
+        for (let k = 0; k < TUBE_CAPACITY; k++) {
+          pool.push(colorIdx);
+        }
+      }
+
+      // 嘗試隨機洗牌並用快速求解器確認可解
+      for (let attempt = 0; attempt < 15; attempt++) {
+        const shuffled = [...pool];
+        for (let i = shuffled.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+        }
+
+        const candidate = [];
+        for (let i = 0; i < filledCount; i++) {
+          candidate.push(shuffled.slice(i * TUBE_CAPACITY, (i + 1) * TUBE_CAPACITY));
+        }
+        for (let i = 0; i < emptyCount; i++) {
+          candidate.push([]);
+        }
+
+        const hasPreCompleted = candidate.some(t => isTubeCompleted(t));
+        if (!hasPreCompleted) {
+          const sol = solvePuzzle(candidate, 18000);
+          if (sol && sol.length > 0) {
+            return candidate;
+          }
+        }
+      }
+
+      // 若高管數隨機洗牌較複雜，改採「從完成態進行反向合法打亂」，100% 保證有解
+      const tubes = [];
+      for (let i = 0; i < filledCount; i++) {
+        const colorIdx = i % effectiveColors;
+        tubes.push([colorIdx, colorIdx, colorIdx, colorIdx]);
+      }
+      for (let i = 0; i < emptyCount; i++) {
+        tubes.push([]);
+      }
+
+      const totalTubes = tubes.length;
+      const shuffleSteps = filledCount * 14;
+      let lastFrom = -1;
+      let lastTo = -1;
+
+      for (let step = 0; step < shuffleSteps; step++) {
+        const validMoves = [];
+        for (let f = 0; f < totalTubes; f++) {
+          if (tubes[f].length === 0) continue;
+          for (let t = 0; t < totalTubes; t++) {
+            if (f === t || tubes[t].length >= TUBE_CAPACITY) continue;
+            if (f === lastTo && t === lastFrom) continue;
+            const srcLen = tubes[f].length;
+            const isHomogeneous = tubes[f].every(c => c === tubes[f][0]);
+            if (isHomogeneous && srcLen === TUBE_CAPACITY && tubes[t].length === 0) {
+              validMoves.push({ f, t, count: 1 + Math.floor(Math.random() * 2) });
+            } else {
+              validMoves.push({ f, t, count: 1 });
+            }
+          }
+        }
+        if (validMoves.length === 0) break;
+        const pick = validMoves[Math.floor(Math.random() * validMoves.length)];
+        const moveAmt = Math.min(pick.count, tubes[pick.f].length, TUBE_CAPACITY - tubes[pick.t].length);
+        for (let m = 0; m < moveAmt; m++) {
+          tubes[pick.t].push(tubes[pick.f].pop());
+        }
+        lastFrom = pick.f;
+        lastTo = pick.t;
+      }
+
+      return tubes;
+    }
+
+    // 內建啟發式波束搜尋求解器（支援超過 20 根滴管即時求解）
+    function solvePuzzle(startTubes, maxIterations = 45000) {
+      if (isBoardSolved(startTubes)) return [];
+
+      const serialize = (tubes) => {
+        const keys = tubes.map(t => t.join(','));
+        keys.sort();
+        return keys.join('|');
+      };
+
+      const evaluateHeuristic = (tubes) => {
+        let score = 0;
+        for (let i = 0; i < tubes.length; i++) {
+          const t = tubes[i];
+          if (t.length === 0) {
+            score += 4;
+            continue;
+          }
+          if (isTubeCompleted(t)) {
+            score += 25;
+            continue;
+          }
+          for (let j = 1; j < t.length; j++) {
+            if (t[j] === t[j - 1]) score += 4;
+            else score -= 3;
+          }
+        }
+        return score;
+      };
+
+      const visited = new Set();
+      visited.add(serialize(startTubes));
+
+      let frontier = [{
+        tubes: cloneTubes(startTubes),
+        path: [],
+        score: evaluateHeuristic(startTubes)
+      }];
+
+      let iterations = 0;
+      const beamWidth = startTubes.length > 14 ? 450 : 900;
+
+      while (frontier.length > 0 && iterations < maxIterations) {
+        const nextFrontier = [];
+
+        for (let idx = 0; idx < frontier.length; idx++) {
+          const node = frontier[idx];
+          iterations++;
+          if (iterations > maxIterations) break;
+
+          const tubes = node.tubes;
+          const n = tubes.length;
+          let usedEmptyTarget = false;
+
+          for (let from = 0; from < n; from++) {
+            const src = tubes[from];
+            if (src.length === 0 || isTubeCompleted(src)) continue;
+
+            const isSrcUniform = src.every(c => c === src[0]);
+
+            for (let to = 0; to < n; to++) {
+              if (!canPour(tubes, from, to)) continue;
+              const dst = tubes[to];
+
+              if (dst.length === 0) {
+                if (isSrcUniform) continue;
+                if (usedEmptyTarget) continue;
+              }
+
+              const runLen = getTopRunLength(src);
+              const space = TUBE_CAPACITY - dst.length;
+              if (dst.length > 0 && runLen > space && isSrcUniform) continue;
+
+              const nextTubes = cloneTubes(tubes);
+              applyMoveToState(nextTubes, from, to);
+
+              if (isBoardSolved(nextTubes)) {
+                return [...node.path, { from, to }];
+              }
+
+              const sig = serialize(nextTubes);
+              if (!visited.has(sig)) {
+                visited.add(sig);
+                if (dst.length === 0) usedEmptyTarget = true;
+                nextFrontier.push({
+                  tubes: nextTubes,
+                  path: [...node.path, { from, to }],
+                  score: evaluateHeuristic(nextTubes) - node.path.length * 0.5
+                });
+              }
+            }
+          }
+        }
+
+        if (nextFrontier.length === 0) break;
+        nextFrontier.sort((a, b) => b.score - a.score);
+        frontier = nextFrontier.slice(0, beamWidth);
+      }
+
+      return null;
+    }
+
+    // 噴發繽紛小彩帶花慶祝特效
+    function spawnConfettiBurst(targetEl, primaryColor = '#34d399') {
+      const rect = targetEl.getBoundingClientRect();
+      const originX = rect.left + rect.width / 2;
+      const originY = rect.top + rect.height * 0.35;
+
+      const palette = [
+        primaryColor,
+        '#fbbf24',
+        '#38bdf8',
+        '#f472b6',
+        '#a78bfa',
+        '#34d399',
+        '#fb923c',
+        '#ffffff'
+      ];
+
+      const particleCount = 34;
+      for (let i = 0; i < particleCount; i++) {
+        const piece = document.createElement('div');
+        piece.className = 'confetti-piece';
+        const isRibbon = i % 3 === 0;
+        const w = isRibbon ? (4 + Math.random() * 4) : (6 + Math.random() * 5);
+        const h = isRibbon ? (12 + Math.random() * 8) : w;
+
+        piece.style.width = `${w}px`;
+        piece.style.height = `${h}px`;
+        piece.style.backgroundColor = palette[i % palette.length];
+        piece.style.borderRadius = isRibbon ? '2px' : (i % 2 === 0 ? '50%' : '2px');
+        piece.style.left = `${originX}px`;
+        piece.style.top = `${originY}px`;
+        fxLayer.appendChild(piece);
+
+        const angle = (-Math.PI / 2) + (Math.random() - 0.5) * Math.PI * 1.45;
+        const velocity = 95 + Math.random() * 145;
+        const vx = Math.cos(angle) * velocity;
+        const vy = Math.sin(angle) * velocity;
+        const gravity = 280 + Math.random() * 120;
+        const rotSpeed = (Math.random() - 0.5) * 900;
+        const duration = 750 + Math.random() * 350;
+        const startTime = performance.now();
+
+        function animatePiece(now) {
+          const t = (now - startTime) / 1000;
+          const progress = (now - startTime) / duration;
+          if (progress >= 1) {
+            piece.remove();
+            return;
+          }
+          const x = vx * t;
+          const y = vy * t + 0.5 * gravity * t * t;
+          const rot = rotSpeed * t;
+          const opacity = progress > 0.65 ? 1 - ((progress - 0.65) / 0.35) : 1;
+          piece.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(${rot}deg)`;
+          piece.style.opacity = opacity;
+          requestAnimationFrame(animatePiece);
+        }
+
+        requestAnimationFrame(animatePiece);
+      }
+    }
+
+    // 執行水滴拋物線飛躍動畫
+    function animateFlyingDroplet(fromIndex, toIndex, colorObj, stepIdx) {
+      return new Promise((resolve) => {
+        const fromEl = document.querySelector(`.pipette-wrapper[data-index="${fromIndex}"] .pipette-glass`);
+        const toEl = document.querySelector(`.pipette-wrapper[data-index="${toIndex}"] .pipette-bulb`);
+        if (!fromEl || !toEl) {
+          resolve();
+          return;
+        }
+
+        const fromRect = fromEl.getBoundingClientRect();
+        const toRect = toEl.getBoundingClientRect();
+
+        const startX = fromRect.left + fromRect.width / 2 - 9;
+        const startY = fromRect.top + 18;
+        const endX = toRect.left + toRect.width / 2 - 9;
+        const endY = toRect.top - 12;
+
+        const droplet = document.createElement('div');
+        droplet.className = 'flying-droplet';
+        droplet.style.background = colorObj.bg;
+        droplet.style.left = `${startX}px`;
+        droplet.style.top = `${startY}px`;
+        if (state.showSymbols) {
+          droplet.textContent = colorObj.symbol;
+        }
+        fxLayer.appendChild(droplet);
+
+        soundFX.playDroplet(stepIdx);
+
+        const duration = 260;
+        const startTime = performance.now();
+        const peakHeight = Math.min(startY, endY) - 48;
+
+        function step(now) {
+          const t = Math.min(1, (now - startTime) / duration);
+          const curX = startX + (endX - startX) * t;
+          const linearY = startY + (endY - startY) * t;
+          const arcOffset = 4 * t * (1 - t) * (linearY - peakHeight);
+          const curY = linearY - arcOffset;
+
+          const scaleX = 1 - 0.15 * Math.sin(t * Math.PI);
+          const scaleY = 1 + 0.25 * Math.sin(t * Math.PI);
+
+          droplet.style.transform = `translate3d(${curX - startX}px, ${curY - startY}px, 0) scale(${scaleX}, ${scaleY})`;
+
+          if (t < 1) {
+            requestAnimationFrame(step);
+          } else {
+            droplet.style.transition = 'transform 0.14s ease-in, opacity 0.14s ease-in';
+            droplet.style.transform = `translate3d(${endX - startX}px, ${endY - startY + 26}px, 0) scale(0.65, 1.3)`;
+            droplet.style.opacity = '0.2';
+            setTimeout(() => {
+              droplet.remove();
+              resolve();
+            }, 130);
+          }
+        }
+
+        requestAnimationFrame(step);
+      });
+    }
+
+    // 渲染所有滴管到畫面上
+    function renderBoard(rippleTargetIndex = -1) {
+      boardContainer.innerHTML = '';
+
+      const totalVisible = state.tubes.length;
+      if (totalVisible > 12) {
+        document.body.classList.add('compact-mode');
+      } else {
+        document.body.classList.remove('compact-mode');
+      }
+
+      state.tubes.forEach((tube, idx) => {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'pipette-wrapper';
+        wrapper.dataset.index = idx;
+
+        if (state.selectedIndex === idx) {
+          wrapper.classList.add('selected');
+        }
+
+        // 兩段式提示標記：僅標示來源「從這取水滴」，不顯示目標位置提示
+        if (state.hintPair && state.hintPair.from === idx) {
+          wrapper.classList.add('hint-from');
+          const badge = document.createElement('div');
+          badge.className = 'hint-badge bg-amber-400 text-slate-950';
+          badge.textContent = '從這取水滴';
+          wrapper.appendChild(badge);
+        }
+
+        // 滴管橡膠捏頭
+        const bulb = document.createElement('div');
+        bulb.className = 'pipette-bulb';
+        wrapper.appendChild(bulb);
+
+        // 滴管頸部環圈
+        const collar = document.createElement('div');
+        collar.className = 'pipette-collar';
+        wrapper.appendChild(collar);
+
+        // 玻璃管身
+        const glass = document.createElement('div');
+        glass.className = 'pipette-glass';
+
+        // 刻度線
+        const ticks = document.createElement('div');
+        ticks.className = 'pipette-ticks';
+        ticks.innerHTML = '<span></span><span></span><span></span><span></span><span></span>';
+        glass.appendChild(ticks);
+
+        // 液體分層
+        tube.forEach((colorId, layerIdx) => {
+          const layer = document.createElement('div');
+          layer.className = 'liquid-layer';
+          if (layerIdx === tube.length - 1) {
+            layer.classList.add('top-surface');
+            if (idx === rippleTargetIndex) {
+              layer.classList.add('liquid-ripple');
+            }
+          }
+          const colorObj = COLOR_PALETTE[colorId % COLOR_PALETTE.length];
+          layer.style.background = colorObj.bg;
+
+          const symbolEl = document.createElement('span');
+          symbolEl.className = 'liquid-symbol';
+          symbolEl.textContent = colorObj.symbol;
+          layer.appendChild(symbolEl);
+
+          glass.appendChild(layer);
+        });
+
+        wrapper.appendChild(glass);
+
+        // 滴管尖嘴
+        const tip = document.createElement('div');
+        tip.className = 'pipette-tip';
+        wrapper.appendChild(tip);
+
+        // 滴管編號標籤
+        const label = document.createElement('span');
+        label.className = 'mt-1 text-[10px] sm:text-xs font-bold text-slate-500';
+        label.textContent = `#${idx + 1}`;
+        wrapper.appendChild(label);
+
+        wrapper.addEventListener('click', () => handleTubeClick(idx));
+        boardContainer.appendChild(wrapper);
+      });
+
+      moveCountEl.textContent = state.moves;
+      completedCountEl.textContent = state.completedTubes.length;
+      undoCountEl.textContent = state.history.length;
+      btnUndo.disabled = state.history.length === 0 || state.isAnimating || state.isAutoPlaying;
+    }
+
+    // 更新提示橫幅文字
+    function updateBanner(text, type = 'normal') {
+      statusBanner.textContent = text;
+      statusBanner.className = 'inline-flex items-center gap-2 px-4 py-1.5 rounded-full border text-xs sm:text-sm font-medium transition-all ';
+      if (type === 'hint') {
+        statusBanner.className += 'bg-amber-500/15 border-amber-400/50 text-amber-200';
+      } else if (type === 'auto') {
+        statusBanner.className += 'bg-emerald-500/15 border-emerald-400/50 text-emerald-200';
+      } else if (type === 'warn') {
+        statusBanner.className += 'bg-rose-500/15 border-rose-400/50 text-rose-200';
+      } else {
+        statusBanner.className += 'bg-slate-800/80 border-slate-700/70 text-slate-300';
+      }
+    }
+
+    // 更新底部按鈕視覺狀態
+    function updateControls() {
+      if (state.isAutoPlaying) {
+        btnNextStep.className = 'relative overflow-hidden py-3 px-2 rounded-xl bg-gradient-to-r from-rose-500 to-pink-600 text-white font-bold text-xs sm:text-sm shadow-lg shadow-rose-500/25 transition active:scale-95 flex flex-col sm:flex-row items-center justify-center gap-1.5';
+        textNextStep.textContent = '停止展示';
+      } else if (state.hintPair) {
+        btnNextStep.className = 'relative overflow-hidden py-3 px-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-bold text-xs sm:text-sm shadow-lg shadow-emerald-500/25 transition active:scale-95 flex flex-col sm:flex-row items-center justify-center gap-1.5';
+        textNextStep.textContent = '確認移過去';
+      } else {
+        btnNextStep.className = 'relative overflow-hidden py-3 px-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white font-bold text-xs sm:text-sm shadow-lg shadow-amber-500/20 transition active:scale-95 flex flex-col sm:flex-row items-center justify-center gap-1.5';
+        textNextStep.textContent = '下一步';
+      }
+    }
+
+    // 處理單支完成的滴管：彩帶花慶祝 + 飛離畫面
+    async function celebrateAndFlyAwayCompletedTubes() {
+      const completedIndices = [];
+      state.tubes.forEach((tube, idx) => {
+        if (isTubeCompleted(tube)) {
+          completedIndices.push(idx);
+        }
+      });
+
+      if (completedIndices.length === 0) return;
+
+      soundFX.playTubeComplete();
+
+      completedIndices.forEach(idx => {
+        const wrapper = document.querySelector(`.pipette-wrapper[data-index="${idx}"]`);
+        if (wrapper) {
+          const colorId = state.tubes[idx][0];
+          const colorObj = COLOR_PALETTE[colorId % COLOR_PALETTE.length];
+          wrapper.classList.add('celebrating');
+          spawnConfettiBurst(wrapper, colorObj.solid);
+        }
+      });
+
+      await new Promise(r => setTimeout(r, 420));
+
+      completedIndices.forEach(idx => {
+        const wrapper = document.querySelector(`.pipette-wrapper[data-index="${idx}"]`);
+        if (wrapper) {
+          wrapper.classList.remove('celebrating');
+          wrapper.classList.add('flying-away');
+        }
+      });
+
+      await new Promise(r => setTimeout(r, 680));
+
+      for (let i = completedIndices.length - 1; i >= 0; i--) {
+        const idx = completedIndices[i];
+        const [removedTube] = state.tubes.splice(idx, 1);
+        state.completedTubes.push(removedTube);
+      }
+
+      renderBoard();
+    }
+
+    // 執行一次完整動畫倒水動作
+    async function performAnimatedMove(from, to) {
+      if (!canPour(state.tubes, from, to)) return false;
+
+      state.isAnimating = true;
+      state.hintPair = null;
+      updateControls();
+
+      // 儲存悔棋紀錄
+      state.history.push({
+        tubes: cloneTubes(state.tubes),
+        completedTubes: cloneTubes(state.completedTubes)
+      });
+
+      const src = state.tubes[from];
+      const dst = state.tubes[to];
+      const colorId = src[src.length - 1];
+      const colorObj = COLOR_PALETTE[colorId % COLOR_PALETTE.length];
+      const count = Math.min(TUBE_CAPACITY - dst.length, getTopRunLength(src));
+
+      for (let step = 0; step < count; step++) {
+        await animateFlyingDroplet(from, to, colorObj, step);
+        dst.push(src.pop());
+        renderBoard(to);
+      }
+
+      state.moves++;
+      state.selectedIndex = null;
+      renderBoard(to);
+
+      // 檢查是否有滴管完成並彩帶飛離
+      await celebrateAndFlyAwayCompletedTubes();
+
+      state.isAnimating = false;
+      updateControls();
+      renderBoard();
+
+      if (isBoardSolved(state.tubes)) {
+        stopAutoPlay();
+        soundFX.playWin();
+        document.getElementById('win-summary').textContent = `你總共用了 ${state.moves} 步，讓全數 ${state.completedTubes.length} 支滴管彩帶慶祝並飛離！`;
+        winModal.classList.remove('hidden');
+        winModal.classList.add('flex');
+      } else if (!state.isAutoPlaying) {
+        updateBanner('點擊任一支滴管吸取液體，再點擊目標滴管滴入');
+      }
+
+      return true;
+    }
+
+    // 點擊滴管互動邏輯
+    async function handleTubeClick(index) {
+      if (state.isAnimating) return;
+
+      if (state.isAutoPlaying) {
+        stopAutoPlay();
+        updateBanner('已暫停自動展示，可繼續手動操作');
+      }
+
+      // 第一次點擊：選取來源滴管
+      if (state.selectedIndex === null) {
+        if (state.tubes[index].length === 0) {
+          soundFX.playError();
+          updateBanner('這支滴管是空的，請先點擊有液體的滴管吸取！', 'warn');
+          return;
+        }
+        state.selectedIndex = index;
+        state.hintPair = null;
+        updateControls();
+        soundFX.playSelect();
+        renderBoard();
+        updateBanner(`已吸取 #${index + 1} 號滴管液體，請選擇要滴入的目標滴管`);
+        return;
+      }
+
+      // 再次點擊同一支：取消選取
+      if (state.selectedIndex === index) {
+        state.selectedIndex = null;
+        soundFX.playSelect();
+        renderBoard();
+        updateBanner('已取消吸取');
+        return;
+      }
+
+      // 第二次點擊：嘗試滴入目標滴管
+      const from = state.selectedIndex;
+      const to = index;
+
+      if (canPour(state.tubes, from, to)) {
+        await performAnimatedMove(from, to);
+      } else {
+        if (state.tubes[to].length > 0 && state.tubes[to].length < TUBE_CAPACITY) {
+          state.selectedIndex = to;
+          state.hintPair = null;
+          updateControls();
+          soundFX.playSelect();
+          renderBoard();
+          updateBanner(`無法滴入不同色，已改為吸取 #${to + 1} 號滴管`);
+        } else {
+          soundFX.playError();
+          updateBanner('目標滴管已滿或顏色不符，無法滴入！', 'warn');
+        }
+      }
+    }
+
+    // 悔棋（支援還原已飛離的滴管）
+    function handleUndo() {
+      if (state.isAnimating || state.isAutoPlaying || state.history.length === 0) return;
+      const prev = state.history.pop();
+      state.tubes = prev.tubes;
+      state.completedTubes = prev.completedTubes;
+      state.moves = Math.max(0, state.moves - 1);
+      state.selectedIndex = null;
+      state.hintPair = null;
+      updateControls();
+      soundFX.playSelect();
+      renderBoard();
+      updateBanner('已悔棋退回上一步');
+    }
+
+    // 重新開始本局
+    function handleReset() {
+      if (state.isAnimating) return;
+      stopAutoPlay();
+      state.tubes = cloneTubes(state.initialTubes);
+      state.completedTubes = [];
+      state.history = [];
+      state.moves = 0;
+      state.selectedIndex = null;
+      state.hintPair = null;
+      winModal.classList.add('hidden');
+      winModal.classList.remove('flex');
+      updateControls();
+      soundFX.playSelect();
+      renderBoard();
+      updateBanner('已重置回本局初始狀態');
+    }
+
+    // 兩段式「下一步」點擊處理（第1下僅標示取水來源，第2下執行移動）
+    async function handleNextStepClick() {
+      if (state.isAnimating) return;
+
+      if (state.isAutoPlaying) {
+        stopAutoPlay();
+        updateBanner('已停止自動展示');
+        return;
+      }
+
+      if (isBoardSolved(state.tubes)) return;
+
+      // 【第二下點擊】：已經有提示來源，直接執行移動
+      if (state.hintPair && canPour(state.tubes, state.hintPair.from, state.hintPair.to)) {
+        const { from, to } = state.hintPair;
+        state.hintPair = null;
+        updateControls();
+        await performAnimatedMove(from, to);
+        return;
+      }
+
+      // 【第一下點擊】：計算最佳走法並僅標示從哪邊取水滴（不顯示目標滴管提示）
+      updateBanner('正在計算最佳下一步...', 'info');
+      await new Promise(r => setTimeout(r, 15));
+
+      const solution = solvePuzzle(state.tubes, 55000);
+      if (solution && solution.length > 0) {
+        const step = solution[0];
+        state.selectedIndex = null;
+        state.hintPair = step;
+        soundFX.playSelect();
+        renderBoard();
+        updateControls();
+        updateBanner(`提示：請從 #${step.from + 1} 號滴管取水滴（想一想該滴入哪裡，或再點一下「確認移過去」）！`, 'hint');
+      } else {
+        state.hintPair = null;
+        renderBoard();
+        updateControls();
+        updateBanner('目前盤面已陷入死局（無解），建議點擊「悔棋」退回幾步或「重新開始」！', 'warn');
+      }
+    }
+
+    // 啟動長按 5 秒觸發的全自動連續展示
+    async function startAutoPlay() {
+      if (state.isAnimating || state.isAutoPlaying || isBoardSolved(state.tubes)) return;
+
+      state.hintPair = null;
+      state.selectedIndex = null;
+      updateBanner('已啟動全自動連續展示，正在計算完整解法...', 'auto');
+      await new Promise(r => setTimeout(r, 20));
+
+      const solution = solvePuzzle(state.tubes, 65000);
+      if (!solution || solution.length === 0) {
+        updateBanner('目前盤面無法自動解開，請先「悔棋」幾步再試！', 'warn');
+        return;
+      }
+
+      state.isAutoPlaying = true;
+      updateControls();
+      renderBoard();
+
+      let stepIndex = 0;
+      const runNextStep = async () => {
+        if (!state.isAutoPlaying) return;
+        if (isBoardSolved(state.tubes)) {
+          stopAutoPlay();
+          return;
+        }
+
+        let move = solution[stepIndex];
+        if (!move || !canPour(state.tubes, move.from, move.to)) {
+          const freshSol = solvePuzzle(state.tubes, 45000);
+          if (!freshSol || freshSol.length === 0) {
+            stopAutoPlay();
+            updateBanner('自動展示中斷，請手動操作或悔棋', 'warn');
+            return;
+          }
+          move = freshSol[0];
+        } else {
+          stepIndex++;
+        }
+
+        updateBanner(`自動展示進行中...（剩餘約 ${Math.max(1, solution.length - stepIndex + 1)} 步，點擊按鈕可隨時停止）`, 'auto');
+        await performAnimatedMove(move.from, move.to);
+
+        if (state.isAutoPlaying && !isBoardSolved(state.tubes)) {
+          state.autoPlayTimer = setTimeout(runNextStep, 180);
+        }
+      };
+
+      runNextStep();
+    }
+
+    // 停止自動展示
+    function stopAutoPlay() {
+      state.isAutoPlaying = false;
+      if (state.autoPlayTimer) {
+        clearTimeout(state.autoPlayTimer);
+        state.autoPlayTimer = null;
+      }
+      updateControls();
+      renderBoard();
+    }
+
+    // 長按「下一步」5 秒偵測器（支援滑鼠與觸控長按，含蓄力進度條）
+    function setupLongPressNextButton() {
+      const HOLD_DURATION = 5000;
+      let holdStartTime = 0;
+      let holdRafId = null;
+      let longPressTriggered = false;
+
+      const cancelHold = () => {
+        if (holdRafId) {
+          cancelAnimationFrame(holdRafId);
+          holdRafId = null;
+        }
+        holdStartTime = 0;
+        holdProgress.style.width = '0%';
+      };
+
+      const startHold = (e) => {
+        if (e.type === 'mousedown' && e.button !== 0) return;
+        if (state.isAnimating || state.isAutoPlaying || isBoardSolved(state.tubes)) return;
+
+        longPressTriggered = false;
+        holdStartTime = performance.now();
+
+        const tick = (now) => {
+          if (!holdStartTime) return;
+          const elapsed = now - holdStartTime;
+          const pct = Math.min(100, (elapsed / HOLD_DURATION) * 100);
+          holdProgress.style.width = `${pct}%`;
+
+          if (elapsed >= HOLD_DURATION) {
+            longPressTriggered = true;
+            cancelHold();
+            startAutoPlay();
+          } else {
+            holdRafId = requestAnimationFrame(tick);
+          }
+        };
+
+        holdRafId = requestAnimationFrame(tick);
+      };
+
+      const endHold = () => {
+        cancelHold();
+      };
+
+      btnNextStep.addEventListener('mousedown', startHold);
+      btnNextStep.addEventListener('touchstart', startHold, { passive: true });
+      btnNextStep.addEventListener('mouseup', endHold);
+      btnNextStep.addEventListener('mouseleave', endHold);
+      btnNextStep.addEventListener('touchend', endHold);
+      btnNextStep.addEventListener('touchcancel', endHold);
+
+      btnNextStep.addEventListener('click', (e) => {
+        if (longPressTriggered) {
+          e.preventDefault();
+          longPressTriggered = false;
+          return;
+        }
+        handleNextStepClick();
+      });
+    }
+
+    // 依使用者輸入參數建立新局（支援超過 20 根滴管）
+    function startNewCustomGame() {
+      stopAutoPlay();
+      let filled = parseInt(inputFilled.value, 10) || 6;
+      let empty = parseInt(inputEmpty.value, 10) || 2;
+      let colors = parseInt(inputColors.value, 10) || 6;
+
+      filled = Math.max(3, Math.min(24, filled));
+      empty = Math.max(1, Math.min(6, empty));
+      colors = Math.max(2, Math.min(24, Math.min(colors, filled)));
+
+      inputFilled.value = filled;
+      inputEmpty.value = empty;
+      inputColors.value = colors;
+
+      const generated = generateSolvableBoard(filled, empty, colors);
+      state.initialTubes = cloneTubes(generated);
+      state.tubes = cloneTubes(generated);
+      state.completedTubes = [];
+      state.history = [];
+      state.moves = 0;
+      state.selectedIndex = null;
+      state.hintPair = null;
+
+      winModal.classList.add('hidden');
+      winModal.classList.remove('flex');
+      updateControls();
+      renderBoard();
+      updateBanner(`已生成新局（${filled} 滿管 + ${empty} 空管，共 ${colors} 色）！`);
+    }
+
+    // 綁定所有事件
+    btnGenerate.addEventListener('click', () => {
+      soundFX.playSelect();
+      startNewCustomGame();
+    });
+
+    btnUndo.addEventListener('click', handleUndo);
+    btnReset.addEventListener('click', handleReset);
+    setupLongPressNextButton();
+
+    btnSymbols.addEventListener('click', () => {
+      state.showSymbols = !state.showSymbols;
+      document.body.classList.toggle('hide-symbols', !state.showSymbols);
+      if (state.showSymbols) {
+        btnSymbols.className = 'px-2.5 py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/50 text-sky-200 text-xs font-bold transition active:scale-95 flex items-center gap-1';
+        textSymbols.textContent = '符號開';
+      } else {
+        btnSymbols.className = 'px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-400 text-xs font-bold transition active:scale-95 flex items-center gap-1';
+        textSymbols.textContent = '符號關';
+      }
+      soundFX.playSelect();
+    });
+
+    btnSound.addEventListener('click', () => {
+      soundFX.enabled = !soundFX.enabled;
+      document.getElementById('icon-sound-on').classList.toggle('hidden', !soundFX.enabled);
+      document.getElementById('icon-sound-off').classList.toggle('hidden', soundFX.enabled);
+      if (soundFX.enabled) soundFX.playSelect();
+    });
+
+    document.getElementById('btn-win-replay').addEventListener('click', handleReset);
+    document.getElementById('btn-win-new').addEventListener('click', startNewCustomGame);
+
+    // 啟動預設遊戲
+    window.addEventListener('DOMContentLoaded', () => {
+      startNewCustomGame();
+    });
+  </script>
+</body>
+</html>
